@@ -1,0 +1,39 @@
+name: Build APK from ZIP
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          ZIP=$(ls *.zip 2>/dev/null | head -n 1)
+          if [ -z "$ZIP" ]; then echo "No zip file found in repo root"; exit 1; fi
+          mkdir -p work
+          unzip -q "$ZIP" -d work
+          SETTINGS=$(find work -name "settings.gradle.kts" -o -name "settings.gradle" | head -n 1)
+          if [ -z "$SETTINGS" ]; then echo "No Gradle project found inside zip"; exit 1; fi
+          echo "PROJECT=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: 8.7
+
+      - name: Build
+        working-directory: ${{ env.PROJECT }}
+        run: gradle assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CopilotCleaner-apk
+          path: ${{ env.PROJECT }}/app/build/outputs/apk/debug/app-debug.apk
